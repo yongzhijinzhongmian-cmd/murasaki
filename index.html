@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>紫を撃て</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;font-family:"Hiragino Mincho ProN","Yu Mincho",serif}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#msg{position:fixed;left:0;right:0;bottom:calc(24px + env(safe-area-inset-bottom));text-align:center;padding:0 16px;font-size:18px;text-shadow:0 0 8px #000}
+#start{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font:inherit;font-size:22px;padding:16px 32px;background:#7b2cff;color:#fff;border:0;border-radius:40px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="msg">両手の人差し指を使います</div>
+<button id="start">カメラを起動</button>
+<script type="module">
+import {HandLandmarker,FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+const cv=document.getElementById('c'),g=cv.getContext('2d'),msg=document.getElementById('msg'),btn=document.getElementById('start');
+const video=document.createElement('video');video.playsInline=true;video.muted=true;
+let W,H,lm,ac,hands=[],state='split',t0=0,armed=false,parts=[],orb={x:0,y:0},lastT=-1;
+const resize=()=>{W=cv.width=innerWidth;H=cv.height=innerHeight};
+addEventListener('resize',resize);resize();
+
+btn.onclick=async()=>{
+  btn.hidden=true;msg.textContent='読み込み中…';
+  ac=new AudioContext();
+  try{
+    video.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});
+    await video.play();
+    const files=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    lm=await HandLandmarker.createFromOptions(files,{
+      baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"},
+      runningMode:'VIDEO',numHands:2});
+    requestAnimationFrame(loop);
+  }catch(e){
+    msg.textContent='起動できません。https のURLで開き、カメラを許可して再読み込みしてください';
+  }
+};
+
+function sound(f1,f2,dur,type='sawtooth',vol=.2){
+  const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime;
+  o.type=type;o.frequency.setValueAtTime(f1,t);o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+  v.gain.setValueAtTime(vol,t);v.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(v).connect(ac.destination);o.start();o.stop(t+dur);
+}
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+
+function drawOrb(x,y,r,color,now){
+  g.globalCompositeOperation='lighter';
+  const p=r*(1+Math.sin(now/60)*.08);
+  const gr=g.createRadialGradient(x,y,0,x,y,p*2.2);
+  gr.addColorStop(0,'#fff');gr.addColorStop(.2,color);gr.addColorStop(.5,color+'88');gr.addColorStop(1,color+'00');
+  g.fillStyle=gr;g.beginPath();g.arc(x,y,p*2.2,0,7);g.fill();
+  g.strokeStyle=color;g.lineWidth=2;
+  for(let i=0;i<6;i++){
+    let a=Math.random()*7,d=p;g.beginPath();g.moveTo(x+Math.cos(a)*d,y+Math.sin(a)*d);
+    for(let j=0;j<3;j++){a+=Math.random()-.5;d+=r*.35;g.lineTo(x+Math.cos(a)*d,y+Math.sin(a)*d)}
+    g.stroke();
+  }
+  g.globalCompositeOperation='source-over';
+}
+
+function explode(){
+  state='boom';t0=performance.now();
+  for(let i=0;i<250;i++){
+    const a=Math.random()*7,s=3+Math.random()*22;
+    parts.push({x:W/2,y:H/2,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:1,c:['#b14cff','#ff2b55','#2b8cff','#fff'][i%4]});
+  }
+  sound(160,25,1.5,'sawtooth',.5);sound(90,20,1.8,'square',.3);
+  navigator.vibrate?.(300);
+}
+
+function loop(now){
+  requestAnimationFrame(loop);
+  const vw=video.videoWidth,vh=video.videoHeight;if(!vw)return;
+  const s=Math.max(W/vw,H/vh),dw=vw*s,dh=vh*s,ox=(W-dw)/2,oy=(H-dh)/2;
+  if(video.currentTime!==lastT){
+    lastT=video.currentTime;
+    hands=lm.detectForVideo(video,now).landmarks.map(h=>{
+      const p=h.map(q=>({x:W-(ox+q.x*dw),y:oy+q.y*dh}));
+      return {tip:p[8],thumb:p[4],size:dist(p[0],p[9])};
+    }).sort((a,b)=>a.tip.x-b.tip.x);
+  }
+  g.save();
+  if(state==='boom'){const k=Math.max(0,1-(now-t0)/1200)*25;g.translate((Math.random()-.5)*k,(Math.random()-.5)*k)}
+  g.save();g.translate(W,0);g.scale(-1,1);g.drawImage(video,ox,oy,dw,dh);g.restore();
+
+  if(state==='split'){
+    msg.textContent='両手の人差し指を立てて、近づける';
+    hands.forEach((h,i)=>drawOrb(h.tip.x,h.tip.y,h.size*.22,i?'#ff1f4b':'#1f7bff',now));
+    if(hands.length===2&&dist(hands[0].tip,hands[1].tip)<(hands[0].size+hands[1].size)*.45){
+      state='purple';t0=now;armed=false;
+      orb={x:(hands[0].tip.x+hands[1].tip.x)/2,y:(hands[0].tip.y+hands[1].tip.y)/2,r:40};
+      sound(80,600,.8);
+    }
+  }else if(state==='purple'){
+    msg.textContent='親指と人差し指をくっつけて、はじくと発射';
+    const h=hands[0];
+    if(h){
+      orb.x+=(h.tip.x-orb.x)*.35;orb.y+=(h.tip.y-h.size*.3-orb.y)*.35;orb.r=h.size*.45;
+      const pinch=dist(h.tip,h.thumb)/h.size;
+      if(now-t0>700){
+        if(pinch<.3)armed=true;
+        else if(armed&&pinch>.65){state='fire';t0=now;sound(900,60,.7)}
+      }
+    }
+    drawOrb(orb.x,orb.y,orb.r,'#9b30ff',now);
+  }else if(state==='fire'){
+    msg.textContent='';
+    const k=Math.min(1,(now-t0)/650),e=k*k;
+    drawOrb(orb.x+(W/2-orb.x)*e,orb.y+(H/2-orb.y)*e,orb.r+e*Math.min(W,H)*.5,'#9b30ff',now);
+    if(k===1)explode();
+  }else{
+    const k=(now-t0)/1800;
+    g.globalCompositeOperation='lighter';
+    g.strokeStyle=`rgba(190,110,255,${Math.max(0,1-k)})`;g.lineWidth=30*Math.max(0,1-k);
+    g.beginPath();g.arc(W/2,H/2,k*Math.max(W,H),0,7);g.stroke();
+    parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vx*=.96;p.vy*=.96;p.l-=.012;
+      if(p.l>0){g.globalAlpha=p.l;g.fillStyle=p.c;g.beginPath();g.arc(p.x,p.y,p.l*7,0,7);g.fill()}});
+    g.globalAlpha=1;g.globalCompositeOperation='source-over';
+    g.fillStyle=`rgba(230,200,255,${Math.max(0,1-k*3)})`;g.fillRect(-30,-30,W+60,H+60);
+    if(k>1){state='split';parts=[];hands=[]}
+  }
+  g.restore();
+}
+</script>
+</body>
+</html>
