@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#160809">
+<title>ガンを撃て AR</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #fff; font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; user-select: none; -webkit-user-select: none; }
+#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#hud { position: fixed; left: 14px; top: calc(14px + env(safe-area-inset-top)); z-index: 5; pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,0.85); }
+#weaponName { font-size: 13px; font-weight: 800; letter-spacing: .14em; color: #ffb199; }
+#ammoText { font-size: 32px; font-weight: 800; line-height: 1.1; margin-top: 2px; font-variant-numeric: tabular-nums; }
+#ammoText.low { color: #ff6b5c; }
+#bullets { display: flex; gap: 3px; margin-top: 6px; height: 15px; align-items: flex-end; }
+.bullet { display: block; width: 5px; height: 14px; border-radius: 2px 2px 1px 1px; background: #ffd24a; box-shadow: 0 0 6px rgba(255,210,74,0.55); }
+.bullet.spent { background: rgba(255,255,255,0.16); box-shadow: none; }
+#reloadBar { margin-top: 8px; width: 128px; height: 4px; border-radius: 99px; background: rgba(255,255,255,0.18); overflow: hidden; opacity: 0; transition: opacity .15s; }
+#reloadBar.show { opacity: 1; }
+#reloadFill { height: 100%; width: 0%; background: linear-gradient(90deg, #ff8a5c, #ffd24a); border-radius: 99px; }
+#notice { position: fixed; left: 50%; top: calc(116px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 5; font-size: 12px; font-weight: 700; color: #ffe9df; background: rgba(26,10,8,0.82); border: 1px solid rgba(255,90,60,0.35); padding: 6px 14px; border-radius: 999px; white-space: nowrap; opacity: 0; transition: opacity .2s; pointer-events: none; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+#notice.show { opacity: 1; }
+#topbar { position: fixed; right: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 6; display: flex; gap: 8px; }
+.pill { font: inherit; font-size: 13px; padding: 10px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.25); background: rgba(26,10,8,0.8); color: #ffe9df; touch-action: manipulation; cursor: pointer; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+#controls { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; align-items: flex-end; justify-content: center; gap: 12px; padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,0.55) 45%); pointer-events: none; }
+#controls button { pointer-events: auto; }
+.sideBtn { width: 96px; min-height: 78px; white-space: nowrap; padding: 8px 6px; border-radius: 18px; border: 1px solid rgba(255,255,255,0.22); background: rgba(26,16,16,0.8); color: #ffe9df; font: inherit; font-size: 14px; font-weight: 800; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); cursor: pointer; touch-action: manipulation; transition: transform .08s, opacity .15s; }
+.sideBtn .big { white-space: nowrap; font-size: 13px; }
+.sideBtn .sub { font-size: 10px; font-weight: 600; color: #ffb199; letter-spacing: .05em; }
+.sideBtn:active { transform: scale(0.95); }
+.sideBtn.dim { opacity: 0.45; }
+#btnFire { width: 108px; height: 108px; border-radius: 50%; border: 2px solid #ffe0d2; background: radial-gradient(circle at 50% 28%, #ffc2a8, #ff5a3c 62%, #c9200c); color: #1c0a05; font: inherit; font-size: 26px; font-weight: 900; letter-spacing: .12em; box-shadow: 0 0 28px rgba(255,90,60,0.55), inset 0 0 16px rgba(255,255,255,0.35); cursor: pointer; touch-action: manipulation; transition: transform .06s; }
+#btnFire:active { transform: scale(0.94); }
+#btnFire.empty { filter: saturate(0.3) brightness(0.8); }
+#startOverlay { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 24px; background: radial-gradient(circle at 50% 30%, #3a1410 0%, #140709 65%, #050203 100%); text-align: center; }
+#startOverlay.hidden { display: none; }
+#startOverlay h1 { font-size: 30px; margin: 0 0 10px; letter-spacing: .08em; text-shadow: 0 0 24px #ff5a3c; }
+#startOverlay h1 span { color: #ffd24a; font-size: 20px; }
+#startOverlay p { font-size: 14px; color: #ffc9b8; line-height: 1.8; margin: 0 0 22px; }
+#btnStart { font: inherit; font-size: 20px; font-weight: 800; padding: 18px 40px; border-radius: 999px; border: 0; color: #1b0a05; background: linear-gradient(135deg, #ffd24a, #ff5a3c); box-shadow: 0 0 32px #ff5a3c99; cursor: pointer; letter-spacing: .1em; }
+#btnStart:disabled { opacity: .6; }
+.hint { font-size: 12px !important; opacity: .7; margin-top: 18px !important; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div id="weaponName">ハンドガン</div>
+  <div id="ammoText">12 / 12</div>
+  <div id="bullets"></div>
+  <div id="reloadBar"><div id="reloadFill"></div></div>
+</div>
+
+<div id="topbar">
+  <button class="pill" id="btnCam" type="button">カメラ切替</button>
+</div>
+
+<div id="notice">　</div>
+
+<div id="controls">
+  <button class="sideBtn" id="btnSwitch" type="button">
+    <span class="big" id="switchBig">ショットガン</span>
+    <span class="sub">に切替</span>
+  </button>
+  <button id="btnFire" type="button">撃つ</button>
+  <button class="sideBtn" id="btnReload" type="button">
+    <span class="big">リロード</span>
+    <span class="sub">全弾装填</span>
+  </button>
+</div>
+
+<div id="startOverlay">
+  <div>
+    <h1>ガンを撃て <span>AR</span></h1>
+    <p>カメラの映像の上で、ハンドガンとショットガンを撃ち分けよう。<br>真ん中の「撃つ」で射撃、右の「リロード」で装填、<br>左のボタンでハンドガン ⇄ ショットガンを切替。</p>
+    <button id="btnStart" type="button">カメラを起動</button>
+    <p class="hint">カメラの許可が必要です。HTTPSのURLで開いてください。<br>カメラが使えない環境ではデモ表示で遊べます。</p>
+  </div>
+</div>
+
+<script>
+(function () {
+'use strict';
+var $ = function (id) { return document.getElementById(id); };
+var cv = $('c');
+var ctx = cv.getContext('2d');
+var elWeapon = $('weaponName');
+var elAmmo = $('ammoText');
+var bulletRow = $('bullets');
+var reloadBar = $('reloadBar');
+var reloadFill = $('reloadFill');
+var elNotice = $('notice');
+var btnFire = $('btnFire');
+var btnReload = $('btnReload');
+var btnSwitch = $('btnSwitch');
+var switchBig = $('switchBig');
+var btnCam = $('btnCam');
+var btnStart = $('btnStart');
+var overlay = $('startOverlay');
+
+var W = 0, H = 0, DPR = 1;
+function resize() {
+  W = window.innerWidth;
+  H = window.innerHeight;
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.max(1, Math.round(W * DPR));
+  cv.height = Math.max(1, Math.round(H * DPR));
+}
+resize();
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', function () { setTimeout(resize, 250); });
+
+// ===== カメラ =====
+var video = document.createElement('video');
+video.muted = true;
+video.playsInline = true;
+video.autoplay = true;
+video.setAttribute('playsinline', '');
+var facing = 'environment';
+var camReady = false;
+
+async function openCam() {
+  if (video.srcObject) {
+    video.srcObject.getTracks().forEach(function (t) { t.stop(); });
+    video.srcObject = null;
+  }
+  camReady = false;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    throw new Error('camera unavailable');
+  }
+  var stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing } }, audio: false });
+  } catch (e1) {
+    stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+  }
+  video.srcObject = stream;
+  await video.play();
+  camReady = true;
+}
+
+function drawVideo() {
+  if (!(camReady && video.videoWidth > 0)) return false;
+  var vw = video.videoWidth, vh = video.videoHeight;
+  var s = Math.max(W / vw, H / vh);
+  var dw = vw * s, dh = vh * s;
+  var dx = (W - dw) / 2, dy = (H - dh) / 2;
+  if (facing === 'user') {
+    ctx.save();
+    ctx.translate(W, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, W - dx - dw, dy, dw, dh);
+    ctx.restore();
+  } else {
+    ctx.drawImage(video, dx, dy, dw, dh);
+  }
+  return true;
+}
+
+// ===== 音 =====
+var ac = null, noiseBuf = null;
+function ensureAudio() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  if (!ac) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try { ac = new AC(); } catch (e) { return; }
+    var len = Math.floor(ac.sampleRate * 0.6);
+    noiseBuf = ac.createBuffer(1, len, ac.sampleRate);
+    var d = noiseBuf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (ac.state === 'suspended') ac.resume().catch(function () {});
+}
+function tone(f1, f2, dur, type, vol, delay) {
+  if (!ac) return;
+  var t = ac.currentTime + (delay || 0);
+  var o = ac.createOscillator(), v = ac.createGain();
+  o.type = type || 'square';
+  o.frequency.setValueAtTime(Math.max(20, f1), t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
+  v.gain.setValueAtTime(0.0001, t);
+  v.gain.linearRampToValueAtTime(vol, t + 0.005);
+  v.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(v).connect(ac.destination);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+function noiseBurst(dur, cutoff, vol, type, delay) {
+  if (!ac || !noiseBuf) return;
+  var t = ac.currentTime + (delay || 0);
+  var src = ac.createBufferSource();
+  src.buffer = noiseBuf;
+  var f = ac.createBiquadFilter();
+  f.type = type || 'lowpass';
+  f.frequency.value = cutoff;
+  var v = ac.createGain();
+  v.gain.setValueAtTime(vol, t);
+  v.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(v).connect(ac.destination);
+  src.start(t);
+  src.stop(t + dur + 0.02);
+}
+function sndHandgun() {
+  noiseBurst(0.13, 2600, 0.35);
+  noiseBurst(0.05, 6000, 0.2, 'highpass');
+  tone(420, 70, 0.11, 'triangle', 0.3);
+}
+function sndShotgun() {
+  noiseBurst(0.36, 1100, 0.55);
+  noiseBurst(0.1, 5000, 0.3, 'highpass');
+  tone(170, 38, 0.3, 'sawtooth', 0.4);
+  noiseBurst(0.1, 1500, 0.35, 'bandpass', 0.37);
+  click(1000, 0.5, 0.43);
+  click(1700, 0.7, 0.54);
+}
+// 金属のカチッという音
+function click(freq, vol, delay) {
+  noiseBurst(0.035, freq, vol, 'bandpass', delay);
+  tone(freq * 0.6, freq * 0.35, 0.03, 'square', vol * 0.18, delay);
+}
+function sndMagRelease() { click(3200, 0.7); click(1800, 0.4, 0.05); }
+function sndMagOut() { noiseBurst(0.16, 1400, 0.3, 'bandpass'); click(900, 0.45, 0.12); }
+function sndMagIn() {
+  noiseBurst(0.09, 1800, 0.25, 'bandpass');
+  click(1300, 0.9, 0.08);
+  tone(220, 80, 0.09, 'triangle', 0.3, 0.08);
+}
+function sndSlideBack() { noiseBurst(0.11, 2600, 0.45, 'bandpass'); click(2200, 0.6, 0.08); }
+function sndSlideClose() { click(3600, 0.9); click(1500, 0.8, 0.025); tone(300, 100, 0.08, 'triangle', 0.25, 0.02); }
+function sndShellIn() {
+  click(2400, 0.55);
+  noiseBurst(0.07, 1100, 0.35, 'bandpass', 0.03);
+  click(1200, 0.7, 0.09);
+}
+function sndPumpBack() { noiseBurst(0.12, 1500, 0.6, 'bandpass'); click(1000, 0.8, 0.09); }
+function sndPumpClose() { noiseBurst(0.09, 2200, 0.5, 'bandpass'); click(1700, 1.0, 0.07); tone(200, 70, 0.1, 'triangle', 0.35, 0.07); }
+
+// リロードの進み具合（0〜1）に合わせて鳴らす音の予定表
+function buildReloadCues() {
+  if (weapon === 'handgun') {
+    return [[0.01, sndMagRelease], [0.12, sndMagOut], [0.48, sndMagIn], [0.75, sndSlideBack], [0.85, sndSlideClose]];
+  }
+  var list = [[0.01, sndMagRelease]];
+  for (var i = 0; i < reloadCount; i++) {
+    list.push([0.12 + 0.6 * (i + 0.6) / reloadCount, sndShellIn]);
+  }
+  list.push([0.79, sndPumpBack], [0.88, sndPumpClose]);
+  return list;
+}
+function sndEmpty() { tone(1800, 1000, 0.03, 'square', 0.12); }
+function sndSwitch() {
+  tone(700, 1100, 0.04, 'square', 0.1);
+  tone(1100, 800, 0.04, 'square', 0.08, 0.06);
+}
+
+// ===== 状態 =====
+var GUNS = {
+  handgun: { name: 'ハンドガン', mag: 12, reloadMs: 1100, cooldown: 130, spread: 0 },
+  shotgun: { name: 'ショットガン', mag: 6, reloadMs: 2300, cooldown: 850, spread: 0.09 }
+};
+var weapon = 'handgun';
+var ammo = { handgun: 12, shotgun: 6 };
+var reloading = false;
+var reloadStart = 0;
+var lastShot = -9999;
+var lastShotGun = '';
+var reloadCues = [];
+var reloadCount = 0;
+var muzzleT = -9999;
+var recoil = 0;
+var started = false;
+var parts = [];
+var tracers = [];
+var impacts = [];
+
+function rr(g, x, y, w, h, r) {
+  var q = Math.min(r, w / 2, h / 2);
+  g.beginPath();
+  g.moveTo(x + q, y);
+  g.lineTo(x + w - q, y);
+  g.arcTo(x + w, y, x + w, y + q, q);
+  g.lineTo(x + w, y + h - q);
+  g.arcTo(x + w, y + h, x + w - q, y + h, q);
+  g.lineTo(x + q, y + h);
+  g.arcTo(x, y + h, x, y + h - q, q);
+  g.lineTo(x, y + q);
+  g.arcTo(x, y, x + q, y, q);
+  g.closePath();
+}
+
+function aim(now) {
+  return { x: W / 2 + Math.sin(now / 900) * 3.5, y: H * 0.4 + Math.cos(now / 1100) * 2.5 };
+}
+
+// ===== 一人称ビュー（簡易3D） =====
+// 座標：x=右, y=上, z=奥。照準の位置を画面の中心にして投影する
+var SKIN = [214, 158, 122], SKIN2 = [198, 142, 108], SLEEVE = [42, 48, 62];
+var faces = [];
+var view = { cx: 0, cy: 0, f: 500 };
+var gunM = null;
+
+function setupView() {
+  view.cx = W / 2;
+  view.cy = H * 0.4;
+  view.f = Math.min(W * 1.45, H * 0.95);
+}
+function project(p) {
+  var z = Math.max(0.08, p[2]);
+  return { x: view.cx + view.f * p[0] / z, y: view.cy - view.f * p[1] / z, k: view.f / z };
+}
+function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+function add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+function mul(a, k) { return [a[0] * k, a[1] * k, a[2] * k]; }
+function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+function norm(a) { var l = Math.sqrt(dot(a, a)) || 1; return mul(a, 1 / l); }
+function mix(a, b, t) { return add(a, mul(sub(b, a), t)); }
+function clamp01(t) { return t < 0 ? 0 : t > 1 ? 1 : t; }
+function ease(t) { t = clamp01(t); return t * t * (3 - 2 * t); }
+function seg(p, a, b) { return ease((p - a) / (b - a)); }
+
+// 銃のローカル座標 → カメラ座標
+function toCam(v) {
+  var m = gunM;
+  var x = v[0], y = v[1], z = v[2], c, s, t;
+  c = Math.cos(m.roll); s = Math.sin(m.roll);
+  t = x * c - y * s; y = x * s + y * c; x = t;
+  c = Math.cos(m.pitch); s = Math.sin(m.pitch);
+  t = y * c + z * s; z = -y * s + z * c; y = t;
+  c = Math.cos(m.yaw); s = Math.sin(m.yaw);
+  t = x * c + z * s; z = -x * s + z * c; x = t;
+  return [x + m.pos[0], y + m.pos[1], z + m.pos[2]];
+}
+
+var LIGHT = norm([-0.35, 0.8, -0.5]);
+function pushFace(pts, center, color, bias) {
+  var n = norm(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])));
+  var mid = [0, 0, 0], i;
+  for (i = 0; i < pts.length; i++) mid = add(mid, pts[i]);
+  mid = mul(mid, 1 / pts.length);
+  if (dot(n, sub(mid, center)) < 0) n = mul(n, -1);
+  if (dot(n, mid) >= 0) return; // 裏面
+  var l = 0.55 + 0.6 * Math.max(0, dot(n, LIGHT));
+  var col = 'rgb(' + Math.min(255, color[0] * l | 0) + ',' + Math.min(255, color[1] * l | 0) + ',' + Math.min(255, color[2] * l | 0) + ')';
+  faces.push({ pts: pts.map(project), d: Math.sqrt(dot(mid, mid)) + (bias || 0), c: col });
+}
+
+// 横から見た形（[z, y] の凸多角形）を幅をつけて立体にする
+function prism(profile, x0, x1, color, bias) {
+  var a = profile.map(function (q) { return toCam([x0, q[1], q[0]]); });
+  var b = profile.map(function (q) { return toCam([x1, q[1], q[0]]); });
+  var c = [0, 0, 0], i, n = profile.length;
+  for (i = 0; i < n; i++) c = add(c, add(a[i], b[i]));
+  c = mul(c, 1 / (2 * n));
+  pushFace(a, c, color, bias);
+  pushFace(b, c, color, bias);
+  for (i = 0; i < n; i++) {
+    var j = (i + 1) % n;
+    pushFace([a[i], a[j], b[j], b[i]], c, color, bias);
+  }
+}
+// 長い箱は分割して重なり順の乱れを防ぐ
+function box(x0, x1, y0, y1, z0, z1, color, bias) {
+  var n = Math.max(1, Math.ceil((z1 - z0) / 0.06));
+  for (var i = 0; i < n; i++) {
+    var a = z0 + (z1 - z0) * i / n, b = z0 + (z1 - z0) * (i + 1) / n;
+    prism([[a, y0], [b, y0], [b, y1], [a, y1]], x0, x1, color, bias);
+  }
+}
+// 先細りの円柱（カメラ座標の2点）
+function tube(p0, p1, r0, r1, color, bias) {
+  var axis = norm(sub(p1, p0));
+  var u = norm(cross(axis, Math.abs(axis[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
+  var v = cross(axis, u);
+  var len = Math.sqrt(dot(sub(p1, p0), sub(p1, p0)));
+  var steps = Math.max(1, Math.ceil(len / 0.06)), N = 10, s, i;
+  function ring(t) {
+    var c = mix(p0, p1, t), r = r0 + (r1 - r0) * t, out = [];
+    for (var k = 0; k < N; k++) {
+      var a = k / N * Math.PI * 2;
+      out.push(add(c, add(mul(u, Math.cos(a) * r), mul(v, Math.sin(a) * r))));
+    }
+    return out;
+  }
+  for (s = 0; s < steps; s++) {
+    var A = ring(s / steps), B = ring((s + 1) / steps), mc = mix(p0, p1, (s + 0.5) / steps);
+    for (i = 0; i < N; i++) {
+      var j = (i + 1) % N;
+      pushFace([A[i], A[j], B[j], B[i]], mc, color, bias);
+    }
+  }
+  var mid = mix(p0, p1, 0.5);
+  pushFace(ring(0), mid, color, bias);
+  pushFace(ring(1), mid, color, bias);
+}
+function gtube(a, b, r0, r1, color, bias) { tube(toCam(a), toCam(b), r0, r1, color, bias); }
+function chain(pts, r, color, bias) {
+  for (var i = 0; i < pts.length - 1; i++) {
+    gtube(pts[i], pts[i + 1], r * (1 - i * 0.08), r * (1 - (i + 1) * 0.08), color, bias);
+  }
+}
+function flush() {
+  faces.sort(function (a, b) { return b.d - a.d; });
+  ctx.lineJoin = 'round';
+  for (var i = 0; i < faces.length; i++) {
+    var f = faces[i];
+    ctx.beginPath();
+    ctx.moveTo(f.pts[0].x, f.pts[0].y);
+    for (var j = 1; j < f.pts.length; j++) ctx.lineTo(f.pts[j].x, f.pts[j].y);
+    ctx.closePath();
+    ctx.fillStyle = f.c;
+    ctx.strokeStyle = f.c;
+    ctx.lineWidth = 0.8;
+    ctx.fill();
+    ctx.stroke();
+  }
+  faces.length = 0;
+}
+
+function reloadP(now) {
+  return reloading ? clamp01((now - reloadStart) / GUNS[weapon].reloadMs) : 0;
+}
+
+// 銃の位置と向き（発射の反動・リロードの傾きを含む）
+function gunPose(now) {
+  setupView();
+  var hg = weapon === 'handgun';
+  var p = reloadP(now);
+  var pos = hg ? [0.07, -0.14, 0.58] : [0.11, -0.172, 0.5];
+  var target = [0, 0, hg ? 1.7 : 2.2];
+  var muzzleZ = hg ? 0.12 : 0.6;
+  var d = sub(target, pos);
+  var yaw = Math.atan2(d[0], d[2]);
+  var pitch = Math.atan2(d[1], Math.sqrt(d[0] * d[0] + d[2] * d[2]));
+  var roll = 0;
+  // ゆれ
+  pos[0] += Math.sin(now / 900) * 0.003;
+  pos[1] += Math.cos(now / 1100) * 0.003;
+  // 反動
+  pos[2] -= recoil * (hg ? 0.035 : 0.07);
+  pos[1] += recoil * 0.012;
+  pitch += recoil * (hg ? 0.2 : 0.14);
+  // リロード中は手元に引き寄せて傾ける
+  if (reloading) {
+    var k = seg(p, 0, 0.12) * (1 - seg(p, 0.88, 1));
+    pos = add(pos, mul(hg ? [-0.035, 0.085, 0.03] : [-0.04, 0.065, 0.05], k));
+    pitch += (hg ? 0.35 : 0.08) * k;
+    roll += (hg ? 0.55 : 0.7) * k;
+    yaw -= 0.12 * k;
+  }
+  gunM = { pos: pos, yaw: yaw, pitch: pitch, roll: roll };
+  return { muzzle: toCam([0, hg ? 0.012 : 0.012, muzzleZ]), eject: toCam([0.025, 0.015, hg ? 0.0 : 0.04]) };
+}
+// 画面上の銃口と排莢口
+function gunPoints(now) {
+  var g = gunPose(now);
+  return { muzzle: project(g.muzzle), eject: project(g.eject) };
+}
+
+// 右手（グリップを握る。人差し指は引き金へ）
+function rightHand() {
+  var elbow = [0.34, -0.52, 0.22];
+  var wrist = toCam([0.028, -0.085, -0.085]);
+  tube(elbow, mix(elbow, wrist, 0.9), 0.07, 0.043, SLEEVE, 0.03);
+  tube(mix(elbow, wrist, 0.88), wrist, 0.035, 0.03, SKIN2, 0.02);
+  tube(wrist, toCam([0.025, -0.045, -0.04]), 0.031, 0.028, SKIN, 0.01);
+  // 親指
+  chain([[0.012, -0.03, -0.055], [-0.028, -0.022, -0.02], [-0.026, -0.022, 0.025]], 0.013, SKIN);
+  // 引き金の指
+  chain([[0.024, -0.028, -0.035], [0.026, -0.032, 0.02], [0.004, -0.036, 0.038]], 0.0105, SKIN);
+  // 握る3本指
+  for (var i = 0; i < 3; i++) {
+    var y = -0.055 - i * 0.022, z = -0.008 - i * 0.008;
+    chain([[0.028, y, -0.045 - i * 0.006], [0.022, y - 0.004, z + 0.012], [-0.018, y - 0.008, z + 0.012]], 0.0115, i % 2 ? SKIN2 : SKIN);
+  }
+}
+// 左手（wristLocal は銃のローカル座標）
+function leftArm(wrist) {
+  var elbow = [-0.36, -0.54, 0.3];
+  var w = toCam(wrist);
+  tube(elbow, mix(elbow, w, 0.9), 0.07, 0.042, SLEEVE, 0.03);
+  tube(mix(elbow, w, 0.88), w, 0.034, 0.03, SKIN2, 0.02);
+  return w;
+}
+
+function magazine(off, bias) {
+  var o = function (z, y) { return [z + off[2], y + off[1]]; };
+  prism([o(-0.035, -0.135), o(0.004, -0.135), o(0.018, -0.045), o(-0.022, -0.045)], -0.011 + off[0], 0.011 + off[0], [96, 102, 114], bias);
+  prism([o(-0.04, -0.148), o(0.006, -0.148), o(0.006, -0.133), o(-0.04, -0.133)], -0.016 + off[0], 0.016 + off[0], [40, 44, 52], bias);
+}
+
+function drawHandgun(now) {
+  var p = reloadP(now);
+  // スライドの後退（発射時とリロードの最後）
+  var back = recoil > 0.35 ? (recoil - 0.35) * 0.06 : 0;
+  if (reloading) back = 0.045 * seg(p, 0.7, 0.8) * (1 - seg(p, 0.84, 0.88));
+  else if (ammo.handgun === 0) back = 0.04;
+
+  box(-0.017, 0.017, -0.006, 0.032, -0.07 - back, 0.12 - back, [150, 157, 170]); // スライド
+  box(-0.004, 0.004, 0.032, 0.043, 0.103 - back, 0.113 - back, [235, 238, 244]); // 照星
+  box(-0.014, -0.005, 0.032, 0.043, -0.066 - back, -0.054 - back, [30, 33, 40]); // 照門
+  box(0.005, 0.014, 0.032, 0.043, -0.066 - back, -0.054 - back, [30, 33, 40]);
+  box(-0.015, 0.015, -0.026, -0.006, -0.055, 0.115, [52, 57, 68]); // フレーム
+  prism([[-0.072, -0.13], [-0.022, -0.135], [0.014, -0.024], [-0.052, -0.022]], -0.017, 0.017, [44, 48, 58]); // グリップ
+  box(-0.006, 0.006, -0.062, -0.054, 0.004, 0.058, [52, 57, 68]); // 用心金
+  box(-0.006, 0.006, -0.056, -0.026, 0.05, 0.058, [52, 57, 68]);
+  gtube([0, 0.012, 0.118 - back], [0, 0.012, 0.123 - back], 0.009, 0.009, [14, 16, 20], -0.01);
+  rightHand();
+
+  // 左手：普段は右手を包み、リロード中はマガジンを交換する
+  var hold = [-0.055, -0.1, -0.055];
+  var low = [-0.14, -0.24, 0.0];
+  var seat = [-0.012, -0.175, -0.03];
+  var slide = [-0.06, 0.0, -0.085 - back];
+  var wrist = hold, carry = null;
+  if (reloading) {
+    if (p < 0.3) wrist = mix(hold, low, seg(p, 0.08, 0.3));
+    else if (p < 0.55) {
+      wrist = mix(low, seat, seg(p, 0.3, 0.52));
+      carry = sub(wrist, seat); carry[0] *= 0.8;
+    } else if (p < 0.72) wrist = mix(seat, slide, seg(p, 0.57, 0.72));
+    else if (p < 0.85) wrist = slide;
+    else wrist = mix(slide, hold, seg(p, 0.85, 1));
+    // 古いマガジンが落ちる
+    if (p > 0.07 && p < 0.4) {
+      var q = (p - 0.07) / 0.3;
+      magazine([0, -0.3 * q * q - 0.04 * q, -0.03 * q]);
+    }
+    if (carry) magazine(carry, -0.09);
+  }
+  leftArm(wrist);
+  var onSlide = reloading && p > 0.66 && p < 0.88;
+  if (carry) {
+    var k = add(wrist, [0.012, 0.03, 0.025]);
+    gtube(wrist, k, 0.03, 0.022, SKIN, 0.01);
+    chain([k, add(k, [0.025, 0.02, 0.01])], 0.012, SKIN);
+    chain([add(wrist, [-0.01, 0.01, 0]), add(wrist, [0.01, 0.045, -0.01])], 0.012, SKIN2);
+  } else if (onSlide) {
+    gtube(wrist, [-0.03, 0.02, -0.055 - back], 0.03, 0.024, SKIN, 0.01);
+    chain([[-0.03, 0.025, -0.058 - back], [0.0, 0.046, -0.04 - back], [0.026, 0.02, -0.035 - back]], 0.012, SKIN);
+    chain([[-0.03, 0.0, -0.062 - back], [-0.02, -0.004, -0.035 - back]], 0.013, SKIN2);
+  } else {
+    gtube(wrist, add(wrist, [0.022, 0.03, 0.04]), 0.031, 0.025, SKIN, 0.01);
+    for (var i = 0; i < 4; i++) {
+      var o = add(wrist, [0.014, 0.038 - i * 0.022, 0.035 - i * 0.004]);
+      chain([o, add(o, [0.024, -0.006, 0.032]), add(o, [0.062, -0.01, 0.026])], 0.0112, i % 2 ? SKIN : SKIN2);
+    }
+  }
+}
+
+function shell(at) {
+  gtube(at, add(at, [0, 0, 0.05]), 0.013, 0.013, [196, 52, 40], -0.02);
+  gtube(add(at, [0, 0, -0.014]), at, 0.0145, 0.0145, [222, 176, 74], -0.02);
+}
+
+// ポンプの位置（発射後とリロードの最後に前後する）
+function pumpBack(now) {
+  if (reloading) {
+    var p = reloadP(now);
+    return 0.09 * seg(p, 0.78, 0.84) * (1 - seg(p, 0.87, 0.93));
+  }
+  var t = now - lastShot;
+  if (lastShotGun !== 'shotgun') return 0;
+  return 0.09 * seg(t, 340, 450) * (1 - seg(t, 470, 580));
+}
+
+function drawShotgun(now) {
+  var p = reloadP(now);
+  var back = pumpBack(now);
+  box(-0.025, 0.025, -0.045, 0.035, -0.09, 0.1, [66, 74, 88]); // レシーバー
+  gtube([0, 0.014, 0.1], [0, 0.014, 0.6], 0.017, 0.016, [158, 167, 182]); // 銃身
+  gtube([0, -0.022, 0.1], [0, -0.022, 0.52], 0.016, 0.016, [96, 104, 118]); // 弾倉チューブ
+  box(-0.004, 0.004, 0.03, 0.043, 0.575, 0.59, [255, 210, 74]);
+  gtube([0, 0.014, 0.598], [0, 0.014, 0.603], 0.011, 0.011, [14, 16, 20], -0.02);
+  gtube([0, -0.022, 0.24 - back], [0, -0.022, 0.39 - back], 0.031, 0.031, [126, 82, 52], -0.01); // ポンプ
+  for (var i = 0; i < 4; i++) {
+    var z = 0.265 + i * 0.03 - back;
+    gtube([0, -0.022, z], [0, -0.022, z + 0.008], 0.0325, 0.0325, [78, 50, 32], -0.012);
+  }
+  prism([[-0.28, -0.14], [-0.21, -0.15], [-0.08, -0.04], [-0.09, 0.012], [-0.28, -0.035]], -0.022, 0.022, [92, 60, 40]); // ストック
+  prism([[-0.085, -0.115], [-0.04, -0.115], [-0.005, -0.04], [-0.07, -0.035]], -0.019, 0.019, [52, 44, 40]); // グリップ
+  box(-0.005, 0.005, -0.078, -0.07, -0.01, 0.05, [40, 44, 52]);
+  box(-0.005, 0.005, -0.072, -0.045, 0.044, 0.052, [40, 44, 52]);
+  rightHand();
+
+  var hold = [-0.055, -0.09, 0.28 - back];
+  var wrist = hold, loading = false;
+  if (reloading) {
+    var port = [-0.05, -0.085, 0.05];
+    var pouch = [-0.16, -0.19, 0.06];
+    if (p < 0.12) wrist = mix(hold, pouch, seg(p, 0, 0.12));
+    else if (p < 0.72) {
+      var n = Math.max(1, reloadCount);
+      var u = (p - 0.12) / 0.6 * n;
+      var f = u - Math.floor(u);
+      wrist = f < 0.65 ? mix(pouch, port, ease(f / 0.65)) : mix(port, pouch, ease((f - 0.65) / 0.35));
+      loading = f < 0.65;
+    } else wrist = mix(pouch, hold, seg(p, 0.72, 0.78));
+  }
+  leftArm(wrist);
+  if (loading) {
+    var tip = add(wrist, [0.045, 0.04, 0.02]);
+    gtube(wrist, add(wrist, [0.025, 0.02, 0.02]), 0.03, 0.022, SKIN, 0.01);
+    chain([add(wrist, [0.02, 0.02, 0.02]), tip], 0.012, SKIN);
+    chain([add(wrist, [0.0, 0.015, 0]), add(tip, [-0.015, 0.005, -0.02])], 0.013, SKIN2);
+    shell(add(tip, [0.004, 0.01, -0.005]));
+  } else {
+    gtube(wrist, add(wrist, [0.04, 0.035, 0.04]), 0.031, 0.026, SKIN, 0.01);
+    for (var j = 0; j < 4; j++) {
+      var o = add(wrist, [0.04, 0.025, 0.0 + j * 0.024]);
+      chain([o, add(o, [0.045, -0.002, 0.004]), add(o, [0.068, 0.04, 0.004])], 0.0115, j % 2 ? SKIN : SKIN2);
+    }
+    chain([add(wrist, [0.015, 0.03, -0.005]), add(wrist, [0.02, 0.075, 0.035])], 0.013, SKIN);
+  }
+}
+
+function drawGun(now) {
+  gunPose(now);
+  if (weapon === 'handgun') drawHandgun(now);
+  else drawShotgun(now);
+  ctx.save();
+  flush();
+  ctx.restore();
+}
+
+function drawMuzzleFlash(now) {
+  var el = now - muzzleT;
+  if (el < 0 || el > 95) return;
+  var k = 1 - el / 95;
+  var m = gunPoints(now).muzzle;
+  var unit = Math.min(1.4, Math.min(W, H) / 390);
+  var size = (weapon === 'shotgun' ? 80 : 50) * unit * (0.7 + 0.5 * k);
+  var fx = m.x, fy = m.y;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  var gr = ctx.createRadialGradient(fx, fy, 0, fx, fy, size);
+  gr.addColorStop(0, 'rgba(255,255,240,' + (0.95 * k).toFixed(3) + ')');
+  gr.addColorStop(0.35, 'rgba(255,210,120,' + (0.8 * k).toFixed(3) + ')');
+  gr.addColorStop(1, 'rgba(255,120,40,0)');
+  ctx.fillStyle = gr;
+  ctx.beginPath();
+  ctx.arc(fx, fy, size, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,235,170,' + (0.9 * k).toFixed(3) + ')';
+  var spikes = weapon === 'shotgun' ? 7 : 5;
+  for (var i = 0; i < spikes; i++) {
+    var a = (i / spikes) * Math.PI * 2 + Math.random() * 0.5;
+    var len = size * (0.8 + Math.random() * 0.7);
+    var w = size * 0.16;
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.rotate(a);
+    ctx.beginPath();
+    ctx.moveTo(0, -w);
+    ctx.lineTo(len, 0);
+    ctx.lineTo(0, w);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawCrosshair(now) {
+  var a = aim(now);
+  var x = a.x, y = a.y;
+  var gap = 9 + recoil * 12;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = 2.2;
+  ctx.shadowColor = 'rgba(0,0,0,0.9)';
+  ctx.shadowBlur = 4;
+  ctx.beginPath();
+  ctx.moveTo(x - gap - 11, y); ctx.lineTo(x - gap, y);
+  ctx.moveTo(x + gap, y); ctx.lineTo(x + gap + 11, y);
+  ctx.moveTo(x, y - gap - 11); ctx.lineTo(x, y - gap);
+  ctx.moveTo(x, y + gap); ctx.lineTo(x, y + gap + 11);
+  ctx.stroke();
+  ctx.fillStyle = '#ff5a3c';
+  ctx.beginPath();
+  ctx.arc(x, y, 2.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (reloading) {
+    var p = Math.min(1, (now - reloadStart) / GUNS[weapon].reloadMs);
+    ctx.strokeStyle = '#ffd24a';
+    ctx.lineWidth = 3;
+    ctx.shadowColor = '#ffd24a';
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(x, y, 27, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p);
+    ctx.stroke();
+  }
+  var hm = now - muzzleT;
+  if (hm >= 0 && hm < 150) {
+    var k = 1 - hm / 150;
+    var d = 7 + (1 - k) * 8;
+    ctx.strokeStyle = 'rgba(255,90,60,' + k.toFixed(3) + ')';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x - d - 6, y - d - 6); ctx.lineTo(x - d, y - d);
+    ctx.moveTo(x + d + 6, y - d - 6); ctx.lineTo(x + d, y - d);
+    ctx.moveTo(x - d - 6, y + d + 6); ctx.lineTo(x - d, y + d);
+    ctx.moveTo(x + d + 6, y + d + 6); ctx.lineTo(x + d, y + d);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawBackdrop() {
+  var g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#1e0d10');
+  g.addColorStop(0.6, '#120709');
+  g.addColorStop(1, '#221210');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,120,80,0.07)';
+  ctx.lineWidth = 1;
+  var x, y;
+  for (x = 0; x < W; x += 48) {
+    ctx.beginPath();
+    ctx.moveTo(x + 0.5, 0);
+    ctx.lineTo(x + 0.5, H);
+    ctx.stroke();
+  }
+  for (y = 0; y < H; y += 48) {
+    ctx.beginPath();
+    ctx.moveTo(0, y + 0.5);
+    ctx.lineTo(W, y + 0.5);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawVignette() {
+  var g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.38, W / 2, H / 2, Math.max(W, H) * 0.78);
+  g.addColorStop(0, 'rgba(0,0,0,0)');
+  g.addColorStop(1, 'rgba(0,0,0,0.5)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+}
+
+// ===== 効果音まわり =====
+function addTracer(x1, y1, x2, y2, w, life) {
+  tracers.push({ x1: x1, y1: y1, x2: x2, y2: y2, w: w, life: life, max: life });
+}
+function addSparks(x, y, n, power, color) {
+  for (var i = 0; i < n; i++) {
+    var a = Math.random() * Math.PI * 2;
+    var sp = 0.08 + Math.random() * power;
+    parts.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 0.05, g: 0.0008, life: 260 + Math.random() * 220, max: 480, size: 1.5 + Math.random() * 2, color: color, shape: 'dot', rot: 0, vr: 0 });
+  }
+}
+function spawnCasing(at) {
+  parts.push({ x: at.x, y: at.y, vx: 0.14 + Math.random() * 0.12, vy: -0.34 - Math.random() * 0.1, g: 0.0013, life: 750, max: 750, size: 4, color: '#e6b64f', shape: 'casing', rot: Math.random() * 6, vr: 0.018 });
+}
+
+// ===== 射撃 =====
+function fire() {
+  if (!started) return;
+  var now = performance.now();
+  var g = GUNS[weapon];
+  if (reloading) return;
+  if (now - lastShot < g.cooldown) return;
+  if (ammo[weapon] <= 0) {
+    sndEmpty();
+    showNotice('弾切れ！「リロード」を押そう', 1300);
+    return;
+  }
+  ammo[weapon]--;
+  lastShot = now;
+  muzzleT = now;
+  recoil = 1;
+  lastShotGun = weapon;
+  var pts = gunPoints(now);
+  var base = pts.muzzle;
+  var a = aim(now);
+  if (weapon === 'handgun') {
+    var tx = a.x + (Math.random() - 0.5) * 5;
+    var ty = a.y + (Math.random() - 0.5) * 5;
+    addTracer(base.x, base.y, tx, ty, 2.4, 85);
+    impacts.push({ x: tx, y: ty, t: now, big: false });
+    addSparks(tx, ty, 7, 0.26, '#ffd24a');
+    spawnCasing(pts.eject);
+    sndHandgun();
+    if (navigator.vibrate) navigator.vibrate(18);
+  } else {
+    for (var i = 0; i < 9; i++) {
+      var ang = Math.random() * Math.PI * 2;
+      var rad = Math.sqrt(Math.random()) * g.spread * Math.min(W, H);
+      var px = a.x + Math.cos(ang) * rad;
+      var py = a.y + Math.sin(ang) * rad;
+      addTracer(base.x, base.y, px, py, 1.6 + Math.random() * 1.4, 100 + Math.random() * 30);
+      impacts.push({ x: px, y: py, t: now, big: false });
+    }
+    impacts.push({ x: a.x, y: a.y, t: now, big: true });
+    addSparks(a.x, a.y, 14, 0.42, '#ffb347');
+    sndShotgun();
+    if (navigator.vibrate) navigator.vibrate(45);
+  }
+  updateHUD();
+  if (ammo[weapon] === 0) showNotice('弾切れ！「リロード」を押そう', 1600);
+}
+
+function startReload() {
+  if (!started || reloading) return;
+  var g = GUNS[weapon];
+  if (ammo[weapon] >= g.mag) {
+    showNotice('弾は満タン', 800);
+    return;
+  }
+  reloading = true;
+  reloadStart = performance.now();
+  reloadFill.style.width = '0%';
+  reloadBar.classList.add('show');
+  reloadCount = g.mag - ammo[weapon];
+  reloadCues = buildReloadCues();
+  updateHUD();
+}
+
+function switchWeapon() {
+  if (!started) return;
+  weapon = weapon === 'handgun' ? 'shotgun' : 'handgun';
+  reloading = false;
+  reloadBar.classList.remove('show');
+  reloadFill.style.width = '0%';
+  recoil = 0;
+  sndSwitch();
+  updateHUD();
+  showNotice(GUNS[weapon].name + 'に切替', 900);
+}
+
+// ===== HUD =====
+var hudWeaponBuilt = '';
+function updateHUD() {
+  var g = GUNS[weapon];
+  elWeapon.textContent = g.name;
+  elAmmo.textContent = ammo[weapon] + ' / ' + g.mag;
+  elAmmo.classList.toggle('low', ammo[weapon] === 0);
+  btnFire.classList.toggle('empty', ammo[weapon] === 0);
+  if (hudWeaponBuilt !== weapon) {
+    hudWeaponBuilt = weapon;
+    bulletRow.innerHTML = '';
+    for (var i = 0; i < g.mag; i++) {
+      var b = document.createElement('i');
+      b.className = 'bullet';
+      bulletRow.appendChild(b);
+    }
+  }
+  for (var j = 0; j < bulletRow.children.length; j++) {
+    bulletRow.children[j].classList.toggle('spent', j >= ammo[weapon]);
+  }
+  switchBig.textContent = weapon === 'handgun' ? 'ショットガン' : 'ハンドガン';
+  btnReload.classList.toggle('dim', reloading || ammo[weapon] >= g.mag);
+}
+
+var noticeTimer = null;
+function showNotice(text, ms) {
+  elNotice.textContent = text;
+  elNotice.classList.add('show');
+  if (noticeTimer) clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(function () {
+    elNotice.classList.remove('show');
+    noticeTimer = null;
+  }, ms || 1200);
+}
+
+// ===== 更新 =====
+function update(now, dt) {
+  recoil *= Math.exp(-dt / 80);
+  if (recoil < 0.001) recoil = 0;
+  if (reloading) {
+    var g = GUNS[weapon];
+    var p = Math.min(1, (now - reloadStart) / g.reloadMs);
+    reloadFill.style.width = (p * 100).toFixed(1) + '%';
+    while (reloadCues.length && p >= reloadCues[0][0]) reloadCues.shift()[1]();
+    if (p >= 1) {
+      reloading = false;
+      ammo[weapon] = g.mag;
+      reloadBar.classList.remove('show');
+      reloadFill.style.width = '0%';
+      updateHUD();
+      showNotice(g.name + ' 装填完了', 800);
+    }
+  }
+  var i, q, j, n;
+  for (i = parts.length - 1; i >= 0; i--) {
+    q = parts[i];
+    q.life -= dt;
+    if (q.life <= 0) { parts.splice(i, 1); continue; }
+    q.x += q.vx * dt;
+    q.y += q.vy * dt;
+    q.vy += q.g * dt;
+    q.rot += q.vr * dt;
+  }
+  for (j = tracers.length - 1; j >= 0; j--) {
+    tracers[j].life -= dt;
+    if (tracers[j].life <= 0) tracers.splice(j, 1);
+  }
+  for (n = impacts.length - 1; n >= 0; n--) {
+    if (now - impacts[n].t > 300) impacts.splice(n, 1);
+  }
+}
+
+// ===== 描画 =====
+function render(now) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (!drawVideo()) drawBackdrop();
+  drawVignette();
+
+  var i, t, a;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (i = 0; i < tracers.length; i++) {
+    t = tracers[i];
+    a = Math.max(0, t.life / t.max);
+    ctx.strokeStyle = 'rgba(255,224,150,' + a.toFixed(3) + ')';
+    ctx.lineWidth = t.w;
+    ctx.shadowColor = '#ffb347';
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.moveTo(t.x1, t.y1);
+    ctx.lineTo(t.x2, t.y2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  for (i = 0; i < impacts.length; i++) {
+    var im = impacts[i];
+    var k = (now - im.t) / 260;
+    if (k < 0 || k >= 1) continue;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = 'rgba(255,200,120,' + (1 - k).toFixed(3) + ')';
+    ctx.lineWidth = 3 * (1 - k) + 1;
+    ctx.beginPath();
+    ctx.arc(im.x, im.y, (im.big ? 34 : 14) * k + 3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  drawGun(now);
+  drawMuzzleFlash(now);
+
+  for (i = 0; i < parts.length; i++) {
+    var p = parts[i];
+    var pa = Math.max(0, Math.min(1, (p.life / p.max) * 1.6));
+    ctx.save();
+    ctx.globalAlpha = pa;
+    if (p.shape === 'casing') {
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.size, -p.size * 0.45, p.size * 2, p.size * 0.9);
+    } else {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  var fl = now - muzzleT;
+  if (fl >= 0 && fl < 70) {
+    ctx.fillStyle = 'rgba(255,170,90,' + (0.16 * (1 - fl / 70)).toFixed(3) + ')';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  drawCrosshair(now);
+}
+
+var lastNow = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  if (document.hidden) return;
+  var dt = Math.min(50, Math.max(0, now - lastNow));
+  lastNow = now;
+  if (!started) {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    drawBackdrop();
+    return;
+  }
+  update(now, dt);
+  render(now);
+}
+
+// ===== 入力 =====
+btnFire.addEventListener('pointerdown', function (e) { e.preventDefault(); ensureAudio(); fire(); });
+btnReload.addEventListener('pointerdown', function (e) { e.preventDefault(); ensureAudio(); startReload(); });
+btnSwitch.addEventListener('pointerdown', function (e) { e.preventDefault(); ensureAudio(); switchWeapon(); });
+cv.addEventListener('pointerdown', function (e) { e.preventDefault(); if (!started) return; ensureAudio(); fire(); });
+cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+window.addEventListener('keydown', function (e) {
+  if (!started) return;
+  if (e.code === 'Space' || e.key === ' ') { e.preventDefault(); ensureAudio(); fire(); }
+  else if (e.key === 'r' || e.key === 'R') { ensureAudio(); startReload(); }
+  else if (e.key === 'q' || e.key === 'Q' || e.key === 'Tab') { e.preventDefault(); ensureAudio(); switchWeapon(); }
+});
+
+btnCam.addEventListener('pointerdown', async function (e) {
+  e.preventDefault();
+  if (!started) return;
+  facing = facing === 'environment' ? 'user' : 'environment';
+  try {
+    await openCam();
+    showNotice('カメラ切替', 700);
+  } catch (err) {
+    camReady = false;
+    showNotice('カメラを切り替えられません', 1200);
+  }
+});
+
+btnStart.addEventListener('click', async function () {
+  ensureAudio();
+  btnStart.disabled = true;
+  btnStart.textContent = '起動中…';
+  var ok = false;
+  try {
+    await openCam();
+    ok = true;
+  } catch (err) {
+    camReady = false;
+  }
+  overlay.classList.add('hidden');
+  started = true;
+  ammo.handgun = GUNS.handgun.mag;
+  ammo.shotgun = GUNS.shotgun.mag;
+  weapon = 'handgun';
+  updateHUD();
+  showNotice(ok ? '画面をタップでも撃てます' : 'カメラなしでデモ表示中 — ボタンで遊べます', 2200);
+  lastNow = performance.now();
+});
+
+updateHUD();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
